@@ -1,0 +1,14 @@
+{
+  "name": "Iftiar",
+  "description": "A short video and image sharing app with filters and local-first data persistence.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "Short Video Feed",
+    "Image Sharing",
+    "Filter & Editing Tools",
+    "Local Device Storage"
+  ]
+}

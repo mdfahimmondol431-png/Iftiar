@@ -1,0 +1,171 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 0.1 Global Helpers (Phase 3 Primitives)
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    // Pillar 2: Validation Blueprints (Strict Key Enforcement)
+    function isValidNotification(data) {
+      return data.keys().hasAll(['recipientId', 'senderId', 'type', 'isRead', 'createdAt']) &&
+             data.recipientId is string &&
+             data.senderId == request.auth.uid &&
+             data.type in ['like', 'follow', 'mention'] &&
+             data.isRead is bool &&
+             data.createdAt is number;
+    }
+
+    function isValidPost(data) {
+      return data.keys().hasAll(['userId', 'username', 'avatar', 'isVerified', 'type', 'mediaUrl', 'caption', 'filter', 'tags', 'views', 'likes', 'createdAt', 'editMetadata']) &&
+             data.userId is string &&
+             (data.isVerified is bool || data.isVerified == null) &&
+             data.type in ['video', 'image'] &&
+             data.mediaUrl is string && data.mediaUrl.size() <= 1000 &&
+             (data.sticker == null || (
+               data.sticker.type in ['poll', 'quiz'] &&
+               data.sticker.question is string &&
+               data.sticker.options is list &&
+               data.sticker.options.size() >= 2
+             )) &&
+             data.caption is string && data.caption.size() <= 2000 &&
+             data.filter is string && data.filter.size() <= 100 &&
+             data.tags is list && data.tags.size() <= 20 &&
+             data.views is number &&
+             data.likes is number &&
+             data.createdAt is number;
+    }
+
+    function isValidUser(data) {
+      // keys: uid, username, photoURL, displayName, bio, website, isVerified, updatedAt
+      return data.keys().hasAll(['uid', 'username', 'photoURL', 'displayName', 'bio', 'website', 'isVerified', 'updatedAt']) &&
+             data.uid == request.auth.uid &&
+             data.username is string && data.username.size() <= 50 &&
+             data.bio is string && data.bio.size() <= 500 &&
+             data.website is string && data.website.size() <= 200 &&
+             (data.isVerified is bool || data.isVerified == null);
+    }
+
+    function isValidBookmark(data) {
+      return data.keys().hasAll(['userId', 'postId', 'createdAt']) &&
+             data.keys().size() == 3 &&
+             data.userId == request.auth.uid &&
+             data.postId is string &&
+             data.createdAt is number;
+    }
+
+    function isValidFollow(data) {
+      return data.keys().hasAll(['followerId', 'followingId', 'createdAt']) &&
+             data.keys().size() == 3 &&
+             data.followerId == request.auth.uid &&
+             data.followingId is string &&
+             data.createdAt is number;
+    }
+
+    function isValidComment(data) {
+      return data.keys().hasAll(['postId', 'userId', 'username', 'avatar', 'createdAt']) &&
+             data.postId is string &&
+             data.userId == request.auth.uid &&
+             data.username is string &&
+             data.avatar is string &&
+             data.createdAt is number &&
+             (data.text is string || data.audioUrl is string);
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['senderId', 'receiverId', 'text', 'createdAt', 'senderName', 'senderAvatar']) &&
+             data.senderId == request.auth.uid &&
+             data.receiverId is string &&
+             data.text is string && data.text.size() <= 1000 &&
+             data.createdAt is number &&
+             data.senderName is string &&
+             data.senderAvatar is string &&
+             (data.readAt == null || data.readAt is number) &&
+             (data.expiresAt == null || data.expiresAt is number) &&
+             (data.isGhost == null || data.isGhost is bool) &&
+             (data.isScreenshot == null || data.isScreenshot is bool);
+    }
+
+    function isValidVote(data) {
+      return data.keys().hasAll(['userId', 'postId', 'optionIndex', 'createdAt']) &&
+             data.userId == request.auth.uid &&
+             data.postId is string &&
+             data.optionIndex is number &&
+             data.createdAt is number;
+    }
+
+    // Phase 4: Match Blocks
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isOwner(userId) && isValidUser(incoming()) && incoming().isVerified == false;
+      allow update: if isOwner(userId) && isValidUser(incoming()) && 
+                    incoming().diff(existing()).affectedKeys().hasOnly(['username', 'photoURL', 'displayName', 'bio', 'website', 'updatedAt']);
+    }
+
+    match /posts/{postId} {
+      allow read: if isSignedIn();
+      
+      allow create: if isSignedIn() && incoming().userId == request.auth.uid && isValidPost(incoming());
+      
+      allow update: if isSignedIn() && (
+        // Action: Social Increment (likes or views)
+        (incoming().diff(existing()).affectedKeys().hasOnly(['likes']) || 
+         incoming().diff(existing()).affectedKeys().hasOnly(['views'])) ||
+        // Action: Owner Edit
+        (isOwner(existing().userId) && isValidPost(incoming()) && 
+         incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'filter', 'tags']))
+      );
+      
+      allow delete: if isSignedIn() && isOwner(existing().userId);
+    }
+
+    match /comments/{commentId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidComment(incoming());
+      allow delete: if isSignedIn() && (isOwner(existing().userId) || isOwner(get(/databases/$(database)/documents/posts/$(existing().postId)).data.userId));
+    }
+
+    match /bookmarks/{bookmarkId} {
+      allow read: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidBookmark(incoming());
+      allow delete: if isSignedIn() && existing().userId == request.auth.uid;
+    }
+
+    match /follows/{followId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidFollow(incoming());
+      allow delete: if isSignedIn() && isOwner(existing().followerId);
+    }
+
+    match /messages/{messageId} {
+      // Rule itself must enforce the condition (Pillar 8)
+      allow read: if isSignedIn() && (existing().senderId == request.auth.uid || existing().receiverId == request.auth.uid);
+      allow create: if isSignedIn() && isValidMessage(incoming());
+      allow update: if isSignedIn() && (existing().senderId == request.auth.uid || existing().receiverId == request.auth.uid) &&
+                    (
+                      // Action: Mark Read/Ghost/Screenshot
+                      incoming().diff(existing()).affectedKeys().hasAny(['readAt', 'expiresAt', 'isScreenshot', 'isGhost'])
+                    );
+      allow delete: if isSignedIn() && (existing().senderId == request.auth.uid || existing().receiverId == request.auth.uid);
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isSignedIn() && existing().recipientId == request.auth.uid;
+      allow create: if isSignedIn() && isValidNotification(incoming());
+      allow update: if isSignedIn() && existing().recipientId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      allow delete: if isSignedIn() && existing().recipientId == request.auth.uid;
+    }
+    match /votes/{voteId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidVote(incoming());
+      allow delete: if isSignedIn() && isOwner(existing().userId);
+    }
+  }
+}

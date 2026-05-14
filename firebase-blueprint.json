@@ -1,0 +1,174 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "User account information and settings",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "username": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "bio": { "type": "string" },
+        "website": { "type": "string" },
+        "isVerified": { "type": "boolean" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["uid", "username", "createdAt"]
+    },
+    "Post": {
+      "title": "Post",
+      "description": "A short video or image shared by a user",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "avatar": { "type": "string" },
+        "isVerified": { "type": "boolean" },
+        "type": { "type": "string", "enum": ["video", "image"] },
+        "mediaUrl": { "type": "string" },
+        "caption": { "type": "string" },
+        "filter": { "type": "string" },
+        "tags": { 
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "views": { "type": "number" },
+        "likes": { "type": "number" },
+        "sticker": {
+          "type": "object",
+          "properties": {
+            "type": { "type": "string", "enum": ["poll", "quiz"] },
+            "question": { "type": "string" },
+            "options": { 
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "correctIndex": { "type": "number" }
+          }
+        },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["userId", "mediaUrl", "type", "createdAt"]
+    },
+    "Vote": {
+      "title": "Vote",
+      "description": "Viewer interaction with a poll or quiz",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "postId": { "type": "string" },
+        "optionIndex": { "type": "number" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["userId", "postId", "optionIndex", "createdAt"]
+    },
+    "Follow": {
+      "title": "Follow",
+      "description": "Relationship between users",
+      "type": "object",
+      "properties": {
+        "followerId": { "type": "string" },
+        "followingId": { "type": "string" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["followerId", "followingId", "createdAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Direct message between users",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string" },
+        "receiverId": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "number" },
+        "readAt": { "type": "number" },
+        "expiresAt": { "type": "number" },
+        "senderName": { "type": "string" },
+        "senderAvatar": { "type": "string" },
+        "isGhost": { "type": "boolean" },
+        "isScreenshot": { "type": "boolean" }
+      },
+      "required": ["senderId", "receiverId", "text", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User activity alerts",
+      "type": "object",
+      "properties": {
+        "recipientId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderAvatar": { "type": "string" },
+        "type": { "type": "string", "enum": ["like", "follow", "mention"] },
+        "postId": { "type": "string" },
+        "message": { "type": "string" },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["recipientId", "senderId", "type", "isRead", "createdAt"]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "Saved posts by a user",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "postId": { "type": "string" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["userId", "postId", "createdAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "User reply to a post",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string" },
+        "userId": { "type": "string" },
+        "username": { "type": "string" },
+        "avatar": { "type": "string" },
+        "text": { "type": "string" },
+        "audioUrl": { "type": "string" },
+        "duration": { "type": "number" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["postId", "userId", "username", "createdAt"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "posts/{postId}": {
+      "schema": "Post",
+      "description": "Public feed posts"
+    },
+    "comments/{commentId}": {
+      "schema": "Comment",
+      "description": "Post comments and voice notes"
+    },
+    "follows/{followId}": {
+      "schema": "Follow",
+      "description": "Follower/Following relationships"
+    },
+    "messages/{messageId}": {
+      "schema": "Message",
+      "description": "Direct messages"
+    },
+    "notifications/{notificationId}": {
+      "schema": "Notification",
+      "description": "User notifications"
+    },
+    "bookmarks/{bookmarkId}": {
+      "schema": "Bookmark",
+      "description": "User saved posts"
+    },
+    "votes/{voteId}": {
+      "schema": "Vote",
+      "description": "User poll/quiz interactions"
+    }
+  }
+}
